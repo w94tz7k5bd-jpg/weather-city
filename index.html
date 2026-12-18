@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>城市天氣查詢</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf5);--mut:light-dark(#5b6070,#9a9db0);--acc:#1d2bd8;--band:light-dark(#1d2bd8,#1a2280);--card:light-dark(#f2f3f7,#171a2b);--line:light-dark(#dcdfe8,#2a2e45)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:0 16px 48px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--band);color:#fff;padding:28px 16px 32px}
+header div{max-width:760px;margin:0 auto}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.05;margin:0 0 8px}
+header p{margin:0;opacity:.85}
+form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:24px 0 8px}
+label{grid-column:1/-1;font-weight:500;font-size:14px;color:var(--mut)}
+input{font:inherit;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 20px;border:0;border-radius:10px;background:var(--acc);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.chips button{background:var(--card);color:var(--ink);font-weight:500;min-height:40px;padding:0 14px}
+details{margin:16px 0;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+summary{cursor:pointer;font-weight:500}
+.msg{min-height:24px;color:var(--mut);margin:8px 0}
+.msg.err{color:#d92d20}
+</style>
+<header><div>
+  <h1>城市天氣查詢</h1>
+  <p>使用 OpenWeatherMap API 讀取目前天氣與未來 24 小時預報</p>
+</div></header>
+<main>
+  <details id="keyBox">
+    <summary>API Key 設定</summary>
+    <form id="keyForm">
+      <label for="apiKey">OpenWeatherMap API Key（只存在你自己的瀏覽器，不會上傳到 GitHub）</label>
+      <input id="apiKey" type="password" autocomplete="off" placeholder="貼上你的 API Key">
+      <button type="submit">儲存</button>
+    </form>
+  </details>
+
+  <form id="cityForm">
+    <label for="city">城市名稱（中文或英文皆可，例如 台中、Taichung）</label>
+    <input id="city" type="text" placeholder="輸入城市" value="Taichung">
+    <button type="submit">查詢</button>
+  </form>
+  <div class="chips" id="chips"></div>
+  <p class="msg" id="msg" role="status"></p>
+
+<style>
+.now{display:none;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;align-items:center;background:var(--card);border-radius:16px;padding:20px;margin-top:8px}
+.now.show{display:grid}
+.now img{width:96px;height:96px;grid-row:span 2}
+.now h2{margin:0;font-size:22px}
+.temp{font-size:clamp(44px,10vw,64px);font-weight:700;line-height:1}
+.stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:14px}
+.stats div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.stats b{display:block;font-size:20px}
+.stats span{font-size:13px;color:var(--mut)}
+h3{margin:28px 0 10px;font-size:18px}
+.fc{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.fc div{flex:none;scroll-snap-align:start;width:96px;text-align:center;background:var(--card);border-radius:12px;padding:10px 6px}
+.fc img{width:48px;height:48px}
+.fc small{display:block;color:var(--mut);font-size:13px}
+.fc b{font-size:18px}
+footer{margin-top:32px;font-size:13px;color:var(--mut)}
+footer a{color:var(--acc)}
+</style>
+  <section class="now" id="now"></section>
+  <h3 id="fcTitle" hidden>未來 24 小時（每 3 小時）</h3>
+  <div class="fc" id="fc"></div>
+
+  <footer>Weather data by <a href="https://openweathermap.org/" target="_blank" rel="noopener">OpenWeather</a></footer>
+</main>
+
+<script>
+{
+const API = 'https://api.openweathermap.org/data/2.5';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CITIES = ['Taipei', 'Taichung', 'Kaohsiung', 'Tainan', 'Hsinchu'];
+
+function getKey() { try { return localStorage.getItem('owm_key') || ''; } catch { return ''; } }
+function setKey(k) { try { localStorage.setItem('owm_key', k); } catch {} }
+
+function say(text, err) { const m = $('msg'); m.textContent = text; m.className = err ? 'msg err' : 'msg'; }
+
+// 讀取天氣：目前天氣 + 5 天/3 小時預報（兩者都在免費方案內）
+async function getWeather(city) {
+  const key = getKey();
+  if (!key) { $('keyBox').open = true; say('請先在上方設定 API Key', true); return; }
+  say('讀取中…');
+  const q = `q=${encodeURIComponent(city)}&appid=${encodeURIComponent(key)}&units=metric&lang=zh_tw`;
+  try {
+    const [nowRes, fcRes] = await Promise.all([fetch(`${API}/weather?${q}`), fetch(`${API}/forecast?${q}&cnt=8`)]);
+    if (nowRes.status === 401) throw new Error('API Key 無效或尚未啟用（新申請的 Key 可能要等 10 分鐘到 2 小時）');
+    if (nowRes.status === 404) throw new Error(`找不到城市「${city}」，試試英文名稱`);
+    if (!nowRes.ok) throw new Error(`讀取失敗（HTTP ${nowRes.status}）`);
+    const now = await nowRes.json();
+    const fc = fcRes.ok ? await fcRes.json() : null;
+    render(now, fc);
+    say(`更新時間：${new Date().toLocaleString('zh-TW')}`);
+  } catch (e) {
+    say(e.message || '網路錯誤', true);
+  }
+}
+
+const icon = c => `https://openweathermap.org/img/wn/${encodeURIComponent(c)}@2x.png`;
+
+function render(d, fc) {
+  const w = d.weather[0];
+  const el = $('now');
+  el.innerHTML = `
+    <img src="${icon(w.icon)}" alt="${esc(w.description)}">
+    <h2>${esc(d.name)}, ${esc(d.sys.country)}</h2>
+    <div><span class="temp">${Math.round(d.main.temp)}°C</span> ${esc(w.description)}</div>
+    <div class="stats">
+      <div><span>體感溫度</span><b>${Math.round(d.main.feels_like)}°C</b></div>
+      <div><span>最低／最高</span><b>${Math.round(d.main.temp_min)}／${Math.round(d.main.temp_max)}°C</b></div>
+      <div><span>濕度</span><b>${esc(d.main.humidity)}%</b></div>
+      <div><span>風速</span><b>${esc(d.wind.speed)} m/s</b></div>
+      <div><span>雲量</span><b>${esc(d.clouds.all)}%</b></div>
+      <div><span>降雨（1 小時）</span><b>${esc(d.rain?.['1h'] ?? 0)} mm</b></div>
+    </div>`;
+  el.classList.add('show');
+
+  if (fc && fc.list) {
+    $('fcTitle').hidden = false;
+    $('fc').innerHTML = fc.list.map(x => {
+      const t = new Date(x.dt * 1000);
+      return `<div><small>${t.getHours()}:00</small><img src="${icon(x.weather[0].icon)}" alt="${esc(x.weather[0].description)}"><b>${Math.round(x.main.temp)}°</b><small>降雨 ${Math.round((x.pop || 0) * 100)}%</small></div>`;
+    }).join('');
+  }
+}
+
+$('chips').innerHTML = CITIES.map(c => `<button type="button" data-c="${c}">${c}</button>`).join('');
+$('chips').addEventListener('click', e => { const c = e.target.dataset.c; if (c) { $('city').value = c; getWeather(c); } });
+$('cityForm').addEventListener('submit', e => { e.preventDefault(); const c = $('city').value.trim(); if (c) getWeather(c); });
+$('keyForm').addEventListener('submit', e => { e.preventDefault(); const k = $('apiKey').value.trim(); if (!k) return; setKey(k); $('apiKey').value = ''; $('keyBox').open = false; say('API Key 已儲存'); getWeather($('city').value.trim() || 'Taichung'); });
+
+if (getKey()) getWeather($('city').value); else $('keyBox').open = true;
+}
+</script>
+</body>
