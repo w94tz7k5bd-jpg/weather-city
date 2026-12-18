@@ -1,6 +1,6 @@
 # 城市天氣查詢（OpenWeatherMap）
 
-輸入城市名稱，用 OpenWeatherMap API 讀取目前天氣和未來 24 小時預報。純 HTML + JavaScript，不需要安裝任何東西。
+自動定位目前位置（也可以輸入城市名稱），用 OpenWeatherMap API 讀取目前天氣和未來 24 小時預報。純 HTML + JavaScript，不需要安裝任何東西。
 
 ## 使用的 API（都在免費方案內）
 
